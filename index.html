@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111111">
+<title>Alerte Globale</title>
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+body{margin:0;font-family:sans-serif;display:flex;height:100vh;background:#111;color:#eee}
+#map{flex:1}#side{width:360px;overflow:auto;padding:8px;background:#1b1b1b}
+.it{padding:8px;border-bottom:1px solid #333;cursor:pointer}.it small{color:#999}
+button,label{margin:2px;font-size:14px}
+@media(max-width:700px){body{flex-direction:column}#side{width:auto;height:40%}}
+</style></head><body>
+<div id="map"></div>
+<div id="side">
+<button onclick="enableNotif()">🔔 Activează notificări</button>
+<button onclick="load()">⟳ Reîncarcă</button><br>
+<label><input type="checkbox" class="f" value="eq" checked> Cutremure</label>
+<label><input type="checkbox" class="f" value="nat" checked> Natură</label>
+<label><input type="checkbox" class="f" value="gdacs" checked> GDACS</label>
+<label><input type="checkbox" class="f" value="news" checked> Știri</label>
+<div id="list"></div></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map=L.map('map').setView([30,20],2);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+const tr=u=>'https://translate.google.com/translate?sl=auto&tl=ro&u='+encodeURIComponent(u);
+const COL={eq:'#e53935',nat:'#fb8c00',gdacs:'#8e24aa',news:'#1e88e5'};
+let items=[],seen=new Set(JSON.parse(localStorage.seen||'[]')),first=!localStorage.seen;
+
+async function j(u){try{const r=await fetch(u);return await r.json()}catch(e){console.warn(u,e);return null}}
+
+async function load(){
+ const out=[];
+ const [usgs,eonet,gd,news]=await Promise.all([
+  j('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson'),
+  j('https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=50'),
+  j('https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP?eventlist=EQ;TC;FL;VO'),
+  j('https://api.gdeltproject.org/api/v2/doc/doc?query=(war%20OR%20attack%20OR%20missile%20OR%20conflict%20OR%20terror)%20sourcelang:eng&mode=ArtList&format=json&maxrecords=30&timespan=1d')
+ ]);
+ (usgs?.features||[]).forEach(f=>out.push({id:f.id,t:'eq',title:'M'+f.properties.mag+' – '+f.properties.place,
+  time:f.properties.time,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],url:f.properties.url}));
+ (eonet?.events||[]).forEach(e=>{const g=e.geometry.at(-1);if(g.type!=='Point')return;
+  out.push({id:e.id,t:'nat',title:e.title+' ('+e.categories[0].title+')',time:Date.parse(g.date),
+  lat:g.coordinates[1],lon:g.coordinates[0],url:e.sources?.[0]?.url||e.link})});
+ (gd?.features||[]).forEach(f=>{const p=f.properties;if(!f.geometry||f.geometry.type!=='Point')return;
+  out.push({id:'gd'+p.eventtype+p.eventid,t:'gdacs',title:`${p.eventtype} ${p.alertlevel||''} – ${p.name||p.country||''}`,
+  time:Date.parse(p.fromdate),lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],
+  url:p.url?.report||p.url?.details||'https://www.gdacs.org'})});
+ (news?.articles||[]).forEach(a=>out.push({id:a.url,t:'news',title:a.title,
+  time:Date.parse(a.seendate.replace(/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z/,'$1-$2-$3T$4:$5:$6Z')),url:a.url,src:a.domain}));
+ items=out.sort((a,b)=>b.time-a.time);
+ notify();render();
+}
+
+function render(){
+ layer.clearLayers();
+ const on=[...document.querySelectorAll('.f:checked')].map(x=>x.value);
+ const list=document.getElementById('list');list.innerHTML='';
+ items.filter(i=>on.includes(i.t)).forEach(i=>{
+  if(i.lat!=null)L.circleMarker([i.lat,i.lon],{radius:7,color:COL[i.t],fillOpacity:.6})
+   .addTo(layer).bindPopup(`<b>${i.title}</b><br><a target="_blank" href="${tr(i.url)}">Articol în română</a>`);
+  const d=document.createElement('div');d.className='it';
+  d.innerHTML=`<span style="color:${COL[i.t]}">●</span> ${i.title}<br><small>${new Date(i.time).toLocaleString('ro-RO')} ${i.src||''}</small>`;
+  d.onclick=()=>{i.lat!=null?map.setView([i.lat,i.lon],5):0;window.open(tr(i.url),'_blank')};
+  list.appendChild(d)});
+}
+document.querySelectorAll('.f').forEach(c=>c.onchange=render);
+
+async function enableNotif(){
+ const p=await Notification.requestPermission();
+ alert(p==='granted'?'Notificări active (cât timp aplicația e deschisă sau în fundal).':'Permisiune refuzată');
+}
+async function notify(){
+ const fresh=items.filter(i=>!seen.has(i.id));
+ fresh.forEach(i=>seen.add(i.id));
+ localStorage.seen=JSON.stringify([...seen].slice(-1500));
+ if(first){first=false;return}
+ if(Notification.permission!=='granted')return;
+ const reg=await navigator.serviceWorker.ready;
+ fresh.filter(i=>i.t!=='news'||true).slice(0,5).forEach(i=>
+  reg.showNotification(i.title,{body:'Atinge pentru articol în română',tag:i.id,data:{url:tr(i.url)}}));
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+load();setInterval(load,5*60*1000);
+</script></body></html>
