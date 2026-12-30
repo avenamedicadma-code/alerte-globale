@@ -12,6 +12,8 @@ body{margin:0;font-family:sans-serif;display:flex;height:100vh;background:#111;c
 .it{padding:8px;border-bottom:1px solid #333;cursor:pointer}.it small{color:#999}
 #status{color:#ffb300;font-size:13px;padding:4px 2px;min-height:1em}
 button,label{margin:2px;font-size:14px}
+.rg{padding:5px 12px;border:1px solid #444;background:#222;color:#ccc;border-radius:14px;cursor:pointer}
+.rg.on{background:#e53935;border-color:#e53935;color:#fff}
 .empty{color:#888;padding:10px;font-size:14px}
 @media(max-width:700px){body{flex-direction:column}#side{width:auto;height:40%}}
 </style></head><body>
@@ -19,6 +21,10 @@ button,label{margin:2px;font-size:14px}
 <div id="side">
 <button onclick="enableNotif()">🔔 Activează notificări</button>
 <button onclick="load()">⟳ Reîncarcă</button><br>
+<div id="regions">
+<button class="rg on" data-r="all">Toată lumea</button>
+<button class="rg" data-r="eu">Europa</button>
+</div>
 <label><input type="checkbox" class="f" value="eq" checked> Cutremure</label>
 <label><input type="checkbox" class="f" value="nat" checked> Natură</label>
 <label><input type="checkbox" class="f" value="gdacs" checked> GDACS</label>
@@ -32,6 +38,9 @@ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_D
 const layer=L.layerGroup().addTo(map);
 const tr=u=>'https://translate.google.com/translate?sl=auto&tl=ro&u='+encodeURIComponent(u);
 const COL={eq:'#e53935',nat:'#fb8c00',gdacs:'#8e24aa',news:'#1e88e5'};
+const EU={minLat:34,maxLat:72,minLon:-25,maxLon:45};
+let region='all';
+const inRegion=i=>region==='all'||(i.lat!=null&&i.lat>=EU.minLat&&i.lat<=EU.maxLat&&i.lon>=EU.minLon&&i.lon<=EU.maxLon);
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},
  set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const savedSeen=store.get('seen');
@@ -71,7 +80,7 @@ function render(){
  layer.clearLayers();
  const on=[...document.querySelectorAll('.f:checked')].map(x=>x.value);
  const list=document.getElementById('list');list.innerHTML='';
- items.filter(i=>on.includes(i.t)).forEach(i=>{
+ items.filter(i=>on.includes(i.t)&&inRegion(i)).forEach(i=>{
   if(i.lat!=null)L.circleMarker([i.lat,i.lon],{radius:7,color:COL[i.t],fillOpacity:.6})
    .addTo(layer).bindPopup(`<b>${i.title}</b><br><a target="_blank" href="${tr(i.url)}">Articol în română</a>`);
   const d=document.createElement('div');d.className='it';
@@ -82,6 +91,13 @@ function render(){
   e.textContent=items.length?'Niciun rezultat pentru filtrele selectate.':'Se încarcă alertele...';list.appendChild(e)}
 }
 document.querySelectorAll('.f').forEach(c=>c.onchange=render);
+document.querySelectorAll('.rg').forEach(b=>b.onclick=()=>{
+ region=b.dataset.r;
+ document.querySelectorAll('.rg').forEach(x=>x.classList.toggle('on',x===b));
+ if(region==='eu')map.fitBounds([[EU.minLat,EU.minLon],[EU.maxLat,EU.maxLon]]);
+ else map.setView([30,20],2);
+ render();
+});
 
 async function enableNotif(){
  const p=await Notification.requestPermission();
