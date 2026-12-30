@@ -10,7 +10,9 @@
 body{margin:0;font-family:sans-serif;display:flex;height:100vh;background:#111;color:#eee}
 #map{flex:1}#side{width:360px;overflow:auto;padding:8px;background:#1b1b1b}
 .it{padding:8px;border-bottom:1px solid #333;cursor:pointer}.it small{color:#999}
+#status{color:#ffb300;font-size:13px;padding:4px 2px;min-height:1em}
 button,label{margin:2px;font-size:14px}
+.empty{color:#888;padding:10px;font-size:14px}
 @media(max-width:700px){body{flex-direction:column}#side{width:auto;height:40%}}
 </style></head><body>
 <div id="map"></div>
@@ -21,6 +23,7 @@ button,label{margin:2px;font-size:14px}
 <label><input type="checkbox" class="f" value="nat" checked> Natură</label>
 <label><input type="checkbox" class="f" value="gdacs" checked> GDACS</label>
 <label><input type="checkbox" class="f" value="news" checked> Știri</label>
+<div id="status"></div>
 <div id="list"></div></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -38,7 +41,7 @@ async function load(){
  const [usgs,eonet,gd,news]=await Promise.all([
   j('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson'),
   j('https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=50'),
-  j('https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP?eventlist=EQ;TC;FL;VO'),
+  j('https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=EQ;TC;FL;VO'),
   j('https://api.gdeltproject.org/api/v2/doc/doc?query=(war%20OR%20attack%20OR%20missile%20OR%20conflict%20OR%20terror)%20sourcelang:eng&mode=ArtList&format=json&maxrecords=30&timespan=1d')
  ]);
  (usgs?.features||[]).forEach(f=>out.push({id:f.id,t:'eq',title:'M'+f.properties.mag+' – '+f.properties.place,
@@ -53,6 +56,8 @@ async function load(){
  (news?.articles||[]).forEach(a=>out.push({id:a.url,t:'news',title:a.title,
   time:Date.parse(a.seendate.replace(/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z/,'$1-$2-$3T$4:$5:$6Z')),url:a.url,src:a.domain}));
  items=out.sort((a,b)=>b.time-a.time);
+ const bad=[['Cutremure',usgs],['Natură',eonet],['GDACS',gd],['Știri',news]].filter(x=>!x[1]).map(x=>x[0]);
+ document.getElementById('status').textContent=bad.length?('Indisponibil acum: '+bad.join(', ')):'';
  notify();render();
 }
 
@@ -67,6 +72,8 @@ function render(){
   d.innerHTML=`<span style="color:${COL[i.t]}">●</span> ${i.title}<br><small>${new Date(i.time).toLocaleString('ro-RO')} ${i.src||''}</small>`;
   d.onclick=()=>{i.lat!=null?map.setView([i.lat,i.lon],5):0;window.open(tr(i.url),'_blank')};
   list.appendChild(d)});
+ if(!list.children.length){const e=document.createElement('div');e.className='empty';
+  e.textContent=items.length?'Niciun rezultat pentru filtrele selectate.':'Se încarcă alertele...';list.appendChild(e)}
 }
 document.querySelectorAll('.f').forEach(c=>c.onchange=render);
 
