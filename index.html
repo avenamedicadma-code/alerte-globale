@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#111111">
 <title>Alerte Globale</title>
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
 <style>
 body{margin:0;font-family:sans-serif;display:flex;height:100vh;background:#111;color:#eee}
 #map{flex:1}#side{width:360px;overflow:auto;padding:8px;background:#1b1b1b}
@@ -48,12 +48,13 @@ button,label{margin:2px;font-size:14px}
 </div>
 <div id="status"></div>
 <div id="list"></div></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 <script>
 const map=L.map('map').setView([30,20],2);
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'Harta © Esri'}).addTo(map);
 const layer=L.layerGroup().addTo(map);
 const tr=u=>'https://translate.google.com/translate?sl=auto&tl=ro&u='+encodeURIComponent(u);
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const COL={eq:'#e53935',nat:'#fb8c00',gdacs:'#8e24aa',news:'#1e88e5'};
 const EU={minLat:34,maxLat:72,minLon:-25,maxLon:45};
 let region='all';
@@ -99,9 +100,9 @@ function render(){
  const list=document.getElementById('list');list.innerHTML='';
  items.filter(i=>on.includes(i.t)&&inRegion(i)).forEach(i=>{
   if(i.lat!=null)L.circleMarker([i.lat,i.lon],{radius:7,color:COL[i.t],fillOpacity:.6})
-   .addTo(layer).bindPopup(`<b>${i.title}</b><br><a target="_blank" href="${tr(i.url)}">Articol în română</a>`);
+   .addTo(layer).bindPopup(`<b>${esc(i.title)}</b><br><a target="_blank" rel="noopener noreferrer" href="${tr(i.url)}">Articol în română</a>`);
   const d=document.createElement('div');d.className='it';
-  d.innerHTML=`<span style="color:${COL[i.t]}">●</span> ${i.title}<br><small>${new Date(i.time).toLocaleString('ro-RO')} ${i.src||''}</small>`;
+  d.innerHTML=`<span style="color:${COL[i.t]}">●</span> ${esc(i.title)}<br><small>${new Date(i.time).toLocaleString('ro-RO')} ${esc(i.src)}</small>`;
   d.onclick=()=>{i.lat!=null?map.setView([i.lat,i.lon],5):0;window.open(tr(i.url),'_blank')};
   list.appendChild(d)});
  if(!list.children.length){const e=document.createElement('div');e.className='empty';
