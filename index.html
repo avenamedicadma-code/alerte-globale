@@ -28,13 +28,19 @@ button,label{margin:2px;font-size:14px}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const map=L.map('map').setView([30,20],2);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'Harta © Esri'}).addTo(map);
 const layer=L.layerGroup().addTo(map);
 const tr=u=>'https://translate.google.com/translate?sl=auto&tl=ro&u='+encodeURIComponent(u);
 const COL={eq:'#e53935',nat:'#fb8c00',gdacs:'#8e24aa',news:'#1e88e5'};
-let items=[],seen=new Set(JSON.parse(localStorage.seen||'[]')),first=!localStorage.seen;
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},
+ set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const savedSeen=store.get('seen');
+let items=[],seen=new Set(JSON.parse(savedSeen||'[]')),first=!savedSeen;
 
-async function j(u){try{const r=await fetch(u);return await r.json()}catch(e){console.warn(u,e);return null}}
+async function j(u){const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
+ try{const r=await fetch(u,{signal:c.signal});return await r.json()}
+ catch(e){console.warn('sursa indisponibila',u,e&&e.name);return null}
+ finally{clearTimeout(t)}}
 
 async function load(){
  const out=[];
@@ -84,13 +90,15 @@ async function enableNotif(){
 async function notify(){
  const fresh=items.filter(i=>!seen.has(i.id));
  fresh.forEach(i=>seen.add(i.id));
- localStorage.seen=JSON.stringify([...seen].slice(-1500));
+ store.set('seen',JSON.stringify([...seen].slice(-1500)));
  if(first){first=false;return}
  if(Notification.permission!=='granted')return;
  const reg=await navigator.serviceWorker.ready;
  fresh.filter(i=>i.t!=='news'||true).slice(0,5).forEach(i=>
   reg.showNotification(i.title,{body:'Atinge pentru articol în română',tag:i.id,data:{url:tr(i.url)}}));
 }
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 load();setInterval(load,5*60*1000);
+try{
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}catch(e){console.warn('service worker indisponibil',e&&e.name)}
 </script></body></html>
